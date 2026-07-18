@@ -1,62 +1,72 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Settlivo event-sourced payout saga orchestration sandbox">
-  <title>Settlivo | Payout Saga Lab</title>
+  <meta name="description" content="Settlivo payout orchestration and recovery console">
+  <title>Settlivo | Payout Operations</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="Settlivo home">
-      <span class="brand-mark" aria-hidden="true">S</span>
-      <span>Settlivo</span>
-    </a>
-    <div class="service-state" aria-live="polite">
-      <span id="healthDot" class="health-dot checking"></span>
-      <span id="healthText">Connecting</span>
+  <header class="app-header">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="Settlivo home">
+        <span class="brand-mark" aria-hidden="true">S/</span>
+        <span class="brand-copy">
+          <strong>Settlivo</strong>
+          <small>Payout operations</small>
+        </span>
+      </a>
+
+      <nav class="primary-nav" aria-label="Primary navigation">
+        <a href="#operations">Operations</a>
+        <a href="#resilience">Resilience</a>
+        <a href="#execution-model">Execution model</a>
+      </nav>
+
+      <div class="header-status">
+        <span class="environment-tag">Test environment</span>
+        <div class="service-state" aria-live="polite">
+          <span id="healthDot" class="health-dot checking"></span>
+          <span id="healthText">Connecting</span>
+        </div>
+      </div>
     </div>
   </header>
 
-  <main>
-    <section class="hero">
+  <main class="app-shell">
+    <section class="page-heading" id="operations">
       <div>
-        <p class="eyebrow">PAYOUT SAGA ORCHESTRATION</p>
-        <h1>See every step. Survive every failure.</h1>
-        <p class="hero-copy">
-          An event-sourced sandbox that reserves funds, submits payouts, waits for settlement,
-          compensates failures, and replays dead letters through Kafka.
-        </p>
+        <p class="breadcrumb">Operations / Payouts</p>
+        <h1>Payout operations</h1>
+        <p class="page-summary">Initiate a payout, follow its state transitions, and recover interrupted workflows from one console.</p>
       </div>
-      <div class="hero-stat-grid" aria-label="Architecture guarantees">
-        <div class="stat"><strong>Event sourced</strong><span>immutable saga history</span></div>
-        <div class="stat"><strong>CQRS</strong><span>separate read model</span></div>
-        <div class="stat"><strong>Synthetic</strong><span>zero real money or PII</span></div>
-      </div>
+      <dl class="stack-summary">
+        <div><dt>State</dt><dd>Event stream</dd></div>
+        <div><dt>Transport</dt><dd>Kafka</dd></div>
+        <div><dt>Read model</dt><dd>CQRS</dd></div>
+      </dl>
     </section>
 
-    <section class="workspace" aria-label="Payout saga demo">
-      <article class="panel form-panel">
-        <div class="panel-heading">
+    <section class="operations-grid" aria-label="Payout operations workspace">
+      <article class="surface request-surface">
+        <header class="surface-header">
           <div>
-            <p class="step">01 / START</p>
-            <h2>Launch a payout saga</h2>
+            <p class="section-label">Create payout</p>
+            <h2>New instruction</h2>
           </div>
-          <span class="demo-pill">Synthetic only</span>
-        </div>
+        </header>
 
         <form id="sagaForm">
-          <label>
-            Amount
-            <span class="money-field">
-              <span id="currencyPrefix">JMD</span>
-              <input id="amount" name="amount" type="number" min="0.01" max="1000000" step="0.01" value="125.50" required>
-            </span>
-          </label>
-
-          <div class="field-row">
+          <div class="field-row amount-row">
+            <label class="amount-control">
+              Amount
+              <span class="money-field">
+                <span id="currencyPrefix">JMD</span>
+                <input id="amount" name="amount" type="number" min="0.01" max="1000000" step="0.01" value="125.50" required>
+              </span>
+            </label>
             <label>
               Currency
               <select id="currency" name="currency">
@@ -66,160 +76,192 @@
                 <option value="BRL">BRL</option>
               </select>
             </label>
-            <label>
-              Provider
-              <select id="provider" name="provider">
-                <option value="sandbox-bank">Sandbox bank</option>
-                <option value="sandbox-wallet">Sandbox wallet</option>
-                <option value="sandbox-card">Sandbox card</option>
-              </select>
-            </label>
           </div>
 
           <label>
-            Destination token
-            <select id="destinationToken" name="destinationToken">
-              <option value="demo_mobile_wallet">Mobile wallet token</option>
-              <option value="demo_bank_primary">Bank account token</option>
-              <option value="demo_card_virtual">Virtual card token</option>
+            Processing rail
+            <select id="provider" name="provider">
+              <option value="sandbox-bank">Northstar Bank</option>
+              <option value="sandbox-wallet">Orbit Wallet</option>
+              <option value="sandbox-card">Atlas Card Network</option>
             </select>
           </label>
 
-          <div class="account-row">
-            <span>Sandbox account</span>
+          <label>
+            Destination
+            <select id="destinationToken" name="destinationToken">
+              <option value="demo_mobile_wallet">Mobile wallet ending 2048</option>
+              <option value="demo_bank_primary">Bank account ending 7316</option>
+              <option value="demo_card_virtual">Virtual card ending 4082</option>
+            </select>
+          </label>
+
+          <div class="account-reference">
+            <span>Account reference</span>
             <code id="accountId"></code>
           </div>
 
-          <button id="submitButton" class="primary-button" type="submit">
-            Start saga
-            <span aria-hidden="true">→</span>
-          </button>
-          <p class="form-note">The API accepts only demo_ tokens and sandbox providers.</p>
+          <button id="submitButton" class="primary-button" type="submit">Initiate payout</button>
         </form>
       </article>
 
-      <article class="panel result-panel">
-        <div class="panel-heading">
+      <article class="surface activity-surface">
+        <header class="surface-header activity-header">
           <div>
-            <p class="step">02 / OBSERVE</p>
-            <h2>Saga execution</h2>
+            <p class="section-label">Current execution</p>
+            <h2>Saga activity</h2>
           </div>
-        </div>
-
-        <div id="emptyState" class="empty-state">
-          <div class="empty-icon" aria-hidden="true">↳</div>
-          <p>Your event timeline will appear here.</p>
-          <span>Change the provider chaos profile to test compensation and recovery.</span>
-        </div>
-
-        <div id="resultState" class="result-state" hidden>
-          <div class="receipt-status">
+          <div class="receipt-status" id="receiptStatus" hidden>
             <span id="statusBadge" class="status-badge">REQUESTED</span>
             <span id="httpStatus" class="http-status"></span>
           </div>
-          <dl>
+        </header>
+
+        <div id="emptyState" class="empty-state">
+          <span class="empty-rule" aria-hidden="true"></span>
+          <h3>No payout selected</h3>
+          <p>Initiate a payout to inspect its event stream and provider response.</p>
+        </div>
+
+        <div id="resultState" class="result-state" hidden>
+          <dl class="execution-details">
             <div><dt>Saga ID</dt><dd><code id="resultId"></code></dd></div>
-            <div><dt>Provider</dt><dd id="resultProvider"></dd></div>
+            <div><dt>Processing rail</dt><dd id="resultProvider"></dd></div>
             <div><dt>Provider reference</dt><dd><code id="resultReference"></code></dd></div>
-            <div><dt>Version</dt><dd id="resultVersion"></dd></div>
+            <div><dt>Stream version</dt><dd id="resultVersion"></dd></div>
             <div><dt>Settlement checks</dt><dd id="resultChecks"></dd></div>
             <div><dt>Failure reason</dt><dd id="resultFailure"></dd></div>
           </dl>
-          <ol id="timeline" class="timeline" aria-label="Saga event timeline"></ol>
-          <div class="button-row">
-            <button id="refreshButton" class="secondary-button" type="button">Refresh state</button>
-            <button id="replayButton" class="secondary-button" type="button">Replay start request</button>
+
+          <div class="event-log-heading">
+            <span>Event stream</span>
+            <span>Ordered by sequence</span>
           </div>
-          <p id="replayExplanation" class="success-note" hidden>
-            The same saga ID was returned and no second stream was created.
-          </p>
+          <ol id="timeline" class="timeline"></ol>
+
+          <div class="button-row">
+            <button id="refreshButton" class="secondary-button" type="button">Refresh</button>
+            <button id="replayButton" class="secondary-button" type="button">Verify idempotency</button>
+          </div>
+          <p id="replayExplanation" class="success-note" hidden>The original saga was returned without creating another event stream.</p>
         </div>
 
         <div id="errorState" class="error-state" role="alert" hidden>
           <strong id="errorTitle">Request failed</strong>
           <p id="errorDetail"></p>
-          <button id="retryButton" class="secondary-button" type="button">Retry</button>
+          <button id="retryButton" class="secondary-button" type="button">Retry request</button>
         </div>
       </article>
     </section>
 
-    <section class="control-grid" aria-label="Failure controls">
-      <article class="panel compact-panel">
-        <div class="panel-heading">
-          <div>
-            <p class="step">03 / DISRUPT</p>
-            <h2>Provider chaos profile</h2>
-          </div>
-          <span id="circuitBadge" class="demo-pill">CLOSED</span>
-        </div>
-        <form id="chaosForm">
-          <label>
-            Failure mode
-            <select id="chaosMode">
-              <option value="NORMAL">Normal</option>
-              <option value="OUTAGE">Outage</option>
-              <option value="SLOW">Slow response</option>
-              <option value="DUPLICATE">Duplicate provider event</option>
-              <option value="FAIL_RESERVATION">Fail reservation</option>
-              <option value="FAIL_SUBMISSION">Fail submission</option>
-              <option value="FAIL_SETTLEMENT">Fail settlement</option>
-              <option value="FAIL_COMPENSATION">Fail compensation</option>
-            </select>
-          </label>
-          <div class="field-row">
-            <label>
-              Delay in milliseconds
-              <input id="chaosDelay" type="number" min="0" max="5000" value="0">
-            </label>
-            <label>
-              Pending checks
-              <input id="pendingChecks" type="number" min="0" max="10" value="1">
-            </label>
-          </div>
-          <div class="button-row">
-            <button class="primary-button" type="submit">Apply profile</button>
-            <button id="resetChaosButton" class="secondary-button" type="button">Reset</button>
-          </div>
-          <p id="chaosMessage" class="form-note" aria-live="polite"></p>
-        </form>
-      </article>
-
-      <article class="panel compact-panel">
-        <div class="panel-heading">
-          <div>
-            <p class="step">04 / RECOVER</p>
-            <h2>Dead-letter queue</h2>
-          </div>
-          <button id="refreshDeadLetters" class="text-button" type="button">Refresh</button>
-        </div>
-        <div id="deadLetterEmpty" class="empty-copy">No dead letters are waiting.</div>
-        <ul id="deadLetterList" class="dead-letter-list"></ul>
-      </article>
-    </section>
-
-    <section class="architecture" aria-labelledby="architectureTitle">
+    <section class="section-block" id="resilience" aria-labelledby="resilienceTitle">
       <div class="section-heading">
-        <p class="eyebrow">THE SAGA</p>
-        <h2 id="architectureTitle">Forward progress with explicit compensation.</h2>
+        <div>
+          <p class="breadcrumb">Resilience controls</p>
+          <h2 id="resilienceTitle">Failure handling and recovery</h2>
+        </div>
+        <p>Change provider behavior, observe circuit protection, and replay commands that require operator attention.</p>
       </div>
-      <ol class="flow saga-flow">
-        <li><span>1</span><strong>Reserve</strong><small>Hold synthetic funds</small></li>
-        <li><span>2</span><strong>Submit</strong><small>Send provider command</small></li>
-        <li><span>3</span><strong>Await</strong><small>Poll settlement state</small></li>
-        <li><span>4</span><strong>Compensate</strong><small>Release on failure</small></li>
+
+      <div class="control-grid">
+        <article class="surface compact-surface">
+          <header class="surface-header">
+            <div>
+              <p class="section-label">Provider controls</p>
+              <h3>Behavior profile</h3>
+            </div>
+            <div class="circuit-state">
+              <span>Circuit</span>
+              <strong id="circuitBadge">CLOSED</strong>
+            </div>
+          </header>
+
+          <form id="chaosForm">
+            <label>
+              Response mode
+              <select id="chaosMode">
+                <option value="NORMAL">Normal processing</option>
+                <option value="OUTAGE">Provider unavailable</option>
+                <option value="SLOW">Delayed response</option>
+                <option value="DUPLICATE">Duplicate provider event</option>
+                <option value="FAIL_RESERVATION">Decline reservation</option>
+                <option value="FAIL_SUBMISSION">Reject submission</option>
+                <option value="FAIL_SETTLEMENT">Reject settlement</option>
+                <option value="FAIL_COMPENSATION">Reject compensation</option>
+              </select>
+            </label>
+            <div class="field-row">
+              <label>
+                Response delay
+                <span class="input-suffix">
+                  <input id="chaosDelay" type="number" min="0" max="5000" value="0">
+                  <span>ms</span>
+                </span>
+              </label>
+              <label>
+                Pending checks
+                <input id="pendingChecks" type="number" min="0" max="10" value="1">
+              </label>
+            </div>
+            <div class="button-row">
+              <button class="primary-button" type="submit">Apply behavior</button>
+              <button id="resetChaosButton" class="secondary-button" type="button">Restore default</button>
+            </div>
+            <p id="chaosMessage" class="inline-message" aria-live="polite"></p>
+          </form>
+        </article>
+
+        <article class="surface compact-surface">
+          <header class="surface-header">
+            <div>
+              <p class="section-label">Recovery queue</p>
+              <h3>Dead letters</h3>
+            </div>
+            <button id="refreshDeadLetters" class="text-button" type="button">Refresh queue</button>
+          </header>
+          <div class="queue-columns" aria-hidden="true">
+            <span>Command</span>
+            <span>Action</span>
+          </div>
+          <div id="deadLetterEmpty" class="empty-copy">No commands require attention.</div>
+          <ul id="deadLetterList" class="dead-letter-list"></ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="section-block execution-model" id="execution-model" aria-labelledby="executionTitle">
+      <div class="section-heading">
+        <div>
+          <p class="breadcrumb">Execution model</p>
+          <h2 id="executionTitle">Forward progress with explicit recovery</h2>
+        </div>
+        <p>The event stream remains the source of truth while commands and provider responses move independently through Kafka.</p>
+      </div>
+
+      <ol class="process-flow">
+        <li><span>01</span><div><strong>Reserve</strong><small>Place a hold against the account</small></div></li>
+        <li><span>02</span><div><strong>Submit</strong><small>Dispatch the provider command</small></div></li>
+        <li><span>03</span><div><strong>Settle</strong><small>Reconcile the provider outcome</small></div></li>
+        <li><span>04</span><div><strong>Compensate</strong><small>Release the hold after failure</small></div></li>
       </ol>
-      <p class="architecture-note">
-        Every state change is appended to the event stream. The CQRS projection serves reads,
-        processed message IDs absorb duplicates, and unresolved compensation enters the replayable dead-letter queue.
-      </p>
+
+      <div class="model-notes">
+        <p><strong>Duplicate delivery</strong><span>Processed message IDs prevent repeated transitions.</span></p>
+        <p><strong>Read performance</strong><span>A separate projection serves operational queries.</span></p>
+        <p><strong>Manual recovery</strong><span>Unresolved commands enter the replayable dead-letter queue.</span></p>
+      </div>
     </section>
   </main>
 
   <footer>
-    <span>Settlivo is a portfolio sandbox. It never moves real money.</span>
-    <a href="/api">API index</a>
-    <a href="/actuator/health">Health</a>
-    <a href="https://github.com/oranegonzales/settlivo" rel="noreferrer">Source</a>
+    <div class="footer-inner">
+      <span>Test environment. No external payment rails are connected.</span>
+      <nav aria-label="Resource links">
+        <a href="/api">API</a>
+        <a href="/actuator/health">Health</a>
+        <a href="https://github.com/oranegonzales/settlivo" rel="noreferrer">Source</a>
+      </nav>
+    </div>
   </footer>
 </body>
 </html>

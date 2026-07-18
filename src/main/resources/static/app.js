@@ -15,13 +15,19 @@ const replayExplanation = document.querySelector("#replayExplanation");
 const chaosForm = document.querySelector("#chaosForm");
 const resetChaosButton = document.querySelector("#resetChaosButton");
 const refreshDeadLetters = document.querySelector("#refreshDeadLetters");
+const receiptStatus = document.querySelector("#receiptStatus");
 
-const accountStorageKey = "settlivo-demo-account";
+const accountStorageKey = "settlivo-account-reference";
 const accountId = localStorage.getItem(accountStorageKey) || crypto.randomUUID();
 localStorage.setItem(accountStorageKey, accountId);
 document.querySelector("#accountId").textContent = accountId;
 
 const terminalStatuses = new Set(["SETTLED", "COMPENSATED", "FAILED", "MANUAL_REVIEW"]);
+const providerLabels = new Map([
+  ["sandbox-bank", "Northstar Bank"],
+  ["sandbox-wallet", "Orbit Wallet"],
+  ["sandbox-card", "Atlas Card Network"]
+]);
 let lastSubmission = null;
 let currentSagaId = null;
 let polling = false;
@@ -79,7 +85,7 @@ chaosForm.addEventListener("submit", async (event) => {
       body: JSON.stringify(body)
     });
     renderChaosProfile(profile);
-    document.querySelector("#chaosMessage").textContent = `${provider.value} is now ${humanize(profile.mode)}.`;
+    document.querySelector("#chaosMessage").textContent = `${selectedProviderLabel()} is now ${humanize(profile.mode)}.`;
   } catch (error) {
     document.querySelector("#chaosMessage").textContent = error.message;
   }
@@ -89,7 +95,7 @@ resetChaosButton.addEventListener("click", async () => {
   try {
     const profile = await fetchJson(`/api/v1/chaos/providers/${provider.value}`, { method: "DELETE" });
     renderChaosProfile(profile);
-    document.querySelector("#chaosMessage").textContent = `${provider.value} was reset.`;
+    document.querySelector("#chaosMessage").textContent = `${selectedProviderLabel()} was restored to normal processing.`;
   } catch (error) {
     document.querySelector("#chaosMessage").textContent = error.message;
   }
@@ -163,10 +169,13 @@ function renderSaga(saga, requestState) {
   emptyState.hidden = true;
   errorState.hidden = true;
   resultState.hidden = false;
-  document.querySelector("#statusBadge").textContent = saga.status;
+  receiptStatus.hidden = false;
+  const statusBadge = document.querySelector("#statusBadge");
+  statusBadge.textContent = saga.status;
+  statusBadge.dataset.status = saga.status;
   document.querySelector("#httpStatus").textContent = requestState;
   document.querySelector("#resultId").textContent = saga.id;
-  document.querySelector("#resultProvider").textContent = saga.provider;
+  document.querySelector("#resultProvider").textContent = providerLabels.get(saga.provider) || saga.provider;
   document.querySelector("#resultReference").textContent = saga.providerReference || "waiting";
   document.querySelector("#resultVersion").textContent = saga.version;
   document.querySelector("#resultChecks").textContent = saga.settlementChecks;
@@ -208,7 +217,9 @@ function renderChaosProfile(profile) {
   document.querySelector("#chaosMode").value = profile.mode;
   document.querySelector("#chaosDelay").value = profile.delayMs;
   document.querySelector("#pendingChecks").value = profile.settlementPendingChecks;
-  document.querySelector("#circuitBadge").textContent = profile.circuitState;
+  const circuitBadge = document.querySelector("#circuitBadge");
+  circuitBadge.textContent = profile.circuitState;
+  circuitBadge.dataset.state = profile.circuitState;
 }
 
 async function loadDeadLetters() {
@@ -259,6 +270,7 @@ function renderError(error) {
   emptyState.hidden = true;
   resultState.hidden = true;
   errorState.hidden = false;
+  receiptStatus.hidden = true;
   document.querySelector("#errorTitle").textContent = error.title || "Could not reach Settlivo";
   document.querySelector("#errorDetail").textContent = error.message || "Retry shortly.";
 }
@@ -267,6 +279,7 @@ function hideStates() {
   emptyState.hidden = true;
   resultState.hidden = true;
   errorState.hidden = true;
+  receiptStatus.hidden = true;
   replayExplanation.hidden = true;
 }
 
@@ -316,6 +329,10 @@ function markServiceDown(message) {
 
 function humanize(value) {
   return value.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+function selectedProviderLabel() {
+  return provider.options[provider.selectedIndex].text;
 }
 
 function delay(milliseconds) {
