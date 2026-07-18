@@ -1,5 +1,6 @@
 package dev.oranegonzales.settlivo.messaging;
 
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -37,8 +38,8 @@ public class MessageOutboxDao {
                 messageKey,
                 messageType,
                 payload,
-                availableAt,
-                createdAt);
+                Timestamp.from(availableAt),
+                Timestamp.from(createdAt));
     }
 
     @Transactional

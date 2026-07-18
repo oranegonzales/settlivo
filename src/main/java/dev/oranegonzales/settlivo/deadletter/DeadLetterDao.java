@@ -3,6 +3,7 @@ package dev.oranegonzales.settlivo.deadletter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -53,7 +54,7 @@ public class DeadLetterDao {
                 payload,
                 category,
                 reason,
-                createdAt);
+                Timestamp.from(createdAt));
     }
 
     public Optional<DeadLetterRecord> find(UUID id) {
@@ -80,7 +81,7 @@ public class DeadLetterDao {
         return jdbcTemplate.update(
                 "UPDATE dead_letters SET status = 'REPLAYED', replay_count = replay_count + 1, replayed_at = ? "
                         + "WHERE id = ? AND status = 'OPEN'",
-                replayedAt,
+                Timestamp.from(replayedAt),
                 id) == 1;
     }
 

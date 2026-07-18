@@ -1,5 +1,6 @@
 package dev.oranegonzales.settlivo.provider;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -56,7 +57,7 @@ public class ChaosProfileDao {
                 profile.mode().name(),
                 profile.delayMs(),
                 profile.settlementPendingChecks(),
-                profile.updatedAt());
+                Timestamp.from(profile.updatedAt()));
     }
 
     public void delete(String provider) {

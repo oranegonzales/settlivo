@@ -2,6 +2,7 @@ package dev.oranegonzales.settlivo.query;
 
 import dev.oranegonzales.settlivo.domain.PayoutSaga;
 import dev.oranegonzales.settlivo.domain.SagaStatus;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -60,8 +61,8 @@ public class SagaProjectionDao {
                 saga.getVersion(),
                 saga.getSettlementChecks(),
                 saga.getFailureReason(),
-                saga.getCreatedAt(),
-                saga.getUpdatedAt());
+                Timestamp.from(saga.getCreatedAt()),
+                Timestamp.from(saga.getUpdatedAt()));
     }
 
     public Optional<SagaView> find(UUID sagaId) {

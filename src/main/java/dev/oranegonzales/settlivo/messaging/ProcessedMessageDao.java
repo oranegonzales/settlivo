@@ -1,5 +1,6 @@
 package dev.oranegonzales.settlivo.messaging;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,6 +21,6 @@ public class ProcessedMessageDao {
                         + "VALUES (?, ?, ?) ON CONFLICT (message_id) DO NOTHING",
                 messageId,
                 consumerName,
-                processedAt) == 1;
+                Timestamp.from(processedAt)) == 1;
     }
 }

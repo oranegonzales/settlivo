@@ -10,6 +10,7 @@ import dev.oranegonzales.settlivo.domain.SagaEventType;
 import dev.oranegonzales.settlivo.domain.SagaNotFoundException;
 import dev.oranegonzales.settlivo.domain.StoredSagaEvent;
 import java.time.Instant;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,7 +31,7 @@ public class SagaEventStore {
         int inserted = jdbcTemplate.update(
                 "INSERT INTO saga_streams (saga_id, current_version, created_at) VALUES (?, 0, ?)",
                 sagaId,
-                now);
+                Timestamp.from(now));
         if (inserted != 1) {
             throw new ConcurrentSagaUpdateException(sagaId, 0);
         }
@@ -61,7 +62,7 @@ public class SagaEventStore {
                 sequenceNumber,
                 event.type().name(),
                 writeData(event.data()),
-                occurredAt);
+                Timestamp.from(occurredAt));
         return new StoredSagaEvent(
                 eventId,
                 sagaId,

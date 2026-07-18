@@ -1,5 +1,6 @@
 package dev.oranegonzales.settlivo.idempotency;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,7 +23,7 @@ public class SagaIdempotencyDao {
                 key,
                 requestHash,
                 sagaId,
-                now) == 1;
+                Timestamp.from(now)) == 1;
     }
 
     public Optional<SagaIdempotencyRecord> find(String key) {
