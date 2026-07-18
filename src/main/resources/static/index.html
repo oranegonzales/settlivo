@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Settlivo payout orchestration and recovery console">
+  <meta name="theme-color" content="#17262c">
+  <title>Settlivo | Payout Operations</title>
+  <link rel="icon" href="/settlivo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="Settlivo home">
+        <img class="brand-mark" src="/settlivo-mark.svg" alt="" width="34" height="34">
+        <span class="brand-copy">
+          <strong>Settlivo</strong>
+          <small>Payout operations</small>
+        </span>
+      </a>
+
+      <nav class="primary-nav" aria-label="Primary navigation">
+        <a href="#operations">Operations</a>
+        <a href="#resilience">Resilience</a>
+        <a href="#execution-model">Execution model</a>
+      </nav>
+
+      <div class="header-status">
+        <span class="environment-tag">Test environment</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <section class="page-heading" id="operations">
+      <div>
+        <p class="breadcrumb">Operations / Payouts</p>
+        <h1>Payout operations</h1>
+        <p class="page-summary">Initiate a payout, follow its state transitions, and recover interrupted workflows from one console.</p>
+      </div>
+      <dl class="stack-summary">
+        <div><dt>State</dt><dd>Event stream</dd></div>
+        <div><dt>Transport</dt><dd>Kafka</dd></div>
+        <div><dt>Read model</dt><dd>CQRS</dd></div>
+      </dl>
+    </section>
+
+    <section class="operations-grid" aria-label="Payout operations workspace">
+      <article class="surface request-surface">
+        <header class="surface-header">
+          <div>
+            <p class="section-label">Create payout</p>
+            <h2>New instruction</h2>
+          </div>
+        </header>
+
+        <form id="sagaForm">
+          <div class="field-row amount-row">
+            <label class="amount-control">
+              Amount
+              <span class="money-field">
+                <span id="currencyPrefix">JMD</span>
+                <input id="amount" name="amount" type="number" min="0.01" max="1000000" step="0.01" value="125.50" required>
+              </span>
+            </label>
+            <label>
+              Currency
+              <select id="currency" name="currency">
+                <option value="JMD">JMD</option>
+                <option value="USD">USD</option>
+                <option value="MXN">MXN</option>
+                <option value="BRL">BRL</option>
+              </select>
+            </label>
+          </div>
+
+          <label>
+            Processing rail
+            <select id="provider" name="provider">
+              <option value="sandbox-bank">Northstar Bank</option>
+              <option value="sandbox-wallet">Orbit Wallet</option>
+              <option value="sandbox-card">Atlas Card Network</option>
+            </select>
+          </label>
+
+          <label>
+            Destination
+            <select id="destinationToken" name="destinationToken">
+              <option value="demo_bank_primary">Bank account ending 7316</option>
+              <option value="demo_bank_reserve">Bank account ending 4821</option>
+              <option value="demo_bank_business">Bank account ending 9054</option>
+            </select>
+          </label>
+
+          <div class="account-reference">
+            <span>Account reference</span>
+            <code id="accountId"></code>
+          </div>
+
+          <button id="submitButton" class="primary-button" type="submit">Initiate payout</button>
+        </form>
+      </article>
+
+      <article class="surface activity-surface">
+        <header class="surface-header activity-header">
+          <div>
+            <p class="section-label">Current execution</p>
+            <h2>Saga activity</h2>
+          </div>
+          <div class="receipt-status" id="receiptStatus" hidden>
+            <span id="statusBadge" class="status-badge">REQUESTED</span>
+            <span id="httpStatus" class="http-status"></span>
+          </div>
+        </header>
+
+        <div id="emptyState" class="empty-state">
+          <span class="empty-rule" aria-hidden="true"></span>
+          <h3>No payout selected</h3>
+          <p>Initiate a payout to inspect its event stream and provider response.</p>
+        </div>
+
+        <div id="resultState" class="result-state" hidden>
+          <dl class="execution-details">
+            <div><dt>Saga ID</dt><dd><code id="resultId"></code></dd></div>
+            <div><dt>Processing rail</dt><dd id="resultProvider"></dd></div>
+            <div><dt>Provider reference</dt><dd><code id="resultReference"></code></dd></div>
+            <div><dt>Stream version</dt><dd id="resultVersion"></dd></div>
+            <div><dt>Settlement checks</dt><dd id="resultChecks"></dd></div>
+            <div><dt>Failure reason</dt><dd id="resultFailure"></dd></div>
+          </dl>
+
+          <div class="event-log-heading">
+            <span>Event stream</span>
+            <span>Ordered by sequence</span>
+          </div>
+          <ol id="timeline" class="timeline"></ol>
+
+          <div class="button-row">
+            <button id="refreshButton" class="secondary-button" type="button">Refresh</button>
+            <button id="replayButton" class="secondary-button" type="button">Verify idempotency</button>
+          </div>
+          <p id="replayExplanation" class="success-note" hidden>The original saga was returned without creating another event stream.</p>
+        </div>
+
+        <div id="errorState" class="error-state" role="alert" hidden>
+          <strong id="errorTitle">Request failed</strong>
+          <p id="errorDetail"></p>
+          <button id="retryButton" class="secondary-button" type="button">Retry request</button>
+        </div>
+      </article>
+    </section>
+
+    <section class="section-block" id="resilience" aria-labelledby="resilienceTitle">
+      <div class="section-heading">
+        <div>
+          <p class="breadcrumb">Resilience controls</p>
+          <h2 id="resilienceTitle">Failure handling and recovery</h2>
+        </div>
+        <p>Change provider behavior, observe circuit protection, and replay commands that require operator attention.</p>
+      </div>
+
+      <div class="control-grid">
+        <article class="surface compact-surface">
+          <header class="surface-header">
+            <div>
+              <p class="section-label">Provider controls</p>
+              <h3>Behavior profile</h3>
+            </div>
+            <div class="circuit-state">
+              <span>Circuit</span>
+              <strong id="circuitBadge">CLOSED</strong>
+            </div>
+          </header>
+
+          <form id="chaosForm">
+            <label>
+              Response mode
+              <select id="chaosMode">
+                <option value="NORMAL">Normal processing</option>
+                <option value="OUTAGE">Provider unavailable</option>
+                <option value="SLOW">Delayed response</option>
+                <option value="DUPLICATE">Duplicate provider event</option>
+                <option value="FAIL_RESERVATION">Decline reservation</option>
+                <option value="FAIL_SUBMISSION">Reject submission</option>
+                <option value="FAIL_SETTLEMENT">Reject settlement</option>
+                <option value="FAIL_COMPENSATION">Reject compensation</option>
+              </select>
+            </label>
+            <div class="field-row">
+              <label>
+                Response delay
+                <span class="input-suffix">
+                  <input id="chaosDelay" type="number" min="0" max="5000" value="0">
+                  <span>ms</span>
+                </span>
+              </label>
+              <label>
+                Pending checks
+                <input id="pendingChecks" type="number" min="0" max="10" value="1">
+              </label>
+            </div>
+            <div class="button-row">
+              <button class="primary-button" type="submit">Apply behavior</button>
+              <button id="resetChaosButton" class="secondary-button" type="button">Restore default</button>
+            </div>
+            <p id="chaosMessage" class="inline-message" aria-live="polite"></p>
+          </form>
+        </article>
+
+        <article class="surface compact-surface">
+          <header class="surface-header">
+            <div>
+              <p class="section-label">Recovery queue</p>
+              <h3>Dead letters</h3>
+            </div>
+            <button id="refreshDeadLetters" class="text-button" type="button">Refresh queue</button>
+          </header>
+          <div class="queue-columns" aria-hidden="true">
+            <span>Command</span>
+            <span>Action</span>
+          </div>
+          <div id="deadLetterEmpty" class="empty-copy">No commands require attention.</div>
+          <ul id="deadLetterList" class="dead-letter-list"></ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="section-block execution-model" id="execution-model" aria-labelledby="executionTitle">
+      <div class="section-heading">
+        <div>
+          <p class="breadcrumb">Execution model</p>
+          <h2 id="executionTitle">Forward progress with explicit recovery</h2>
+        </div>
+        <p>The event stream remains the source of truth while commands and provider responses move independently through Kafka.</p>
+      </div>
+
+      <ol class="process-flow">
+        <li><span>01</span><div><strong>Reserve</strong><small>Place a hold against the account</small></div></li>
+        <li><span>02</span><div><strong>Submit</strong><small>Dispatch the provider command</small></div></li>
+        <li><span>03</span><div><strong>Settle</strong><small>Reconcile the provider outcome</small></div></li>
+        <li><span>04</span><div><strong>Compensate</strong><small>Release the hold after failure</small></div></li>
+      </ol>
+
+      <div class="model-notes">
+        <p><strong>Duplicate delivery</strong><span>Processed message IDs prevent repeated transitions.</span></p>
+        <p><strong>Read performance</strong><span>A separate projection serves operational queries.</span></p>
+        <p><strong>Manual recovery</strong><span>Unresolved commands enter the replayable dead-letter queue.</span></p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>Test environment. No external payment rails are connected.</span>
+      <nav aria-label="Resource links">
+        <a href="/api">API</a>
+        <a href="/actuator/health">Health</a>
+        <a href="https://github.com/oranegonzales/settlivo" rel="noreferrer">Source</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

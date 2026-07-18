@@ -1,0 +1,90 @@
+spring:
+  application:
+    name: settlivo
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/settlivo}
+    username: ${DATABASE_USERNAME:settlivo}
+    password: ${DATABASE_PASSWORD:local_only_change_me}
+    hikari:
+      maximum-pool-size: ${DATABASE_POOL_MAX_SIZE:10}
+      minimum-idle: ${DATABASE_POOL_MIN_IDLE:1}
+      connection-timeout: 30000
+      validation-timeout: 5000
+  flyway:
+    enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 30000
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        isolation.level: read_committed
+    listener:
+      ack-mode: record
+    admin:
+      fail-fast: false
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: framework
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+info:
+  app:
+    name: Settlivo
+    description: Event-sourced payout saga orchestration sandbox
+    version: "0.2.0"
+
+settlivo:
+  messaging:
+    enabled: ${SETTLIVO_MESSAGING_ENABLED:true}
+    command-topic: ${SETTLIVO_COMMAND_TOPIC:settlivo.saga.commands.v1}
+    provider-event-topic: ${SETTLIVO_PROVIDER_EVENT_TOPIC:settlivo.provider.events.v1}
+    lifecycle-topic: ${SETTLIVO_LIFECYCLE_TOPIC:settlivo.saga.lifecycle.v1}
+    provider-group: ${SETTLIVO_PROVIDER_GROUP:settlivo-provider-simulator-v1}
+    orchestrator-group: ${SETTLIVO_ORCHESTRATOR_GROUP:settlivo-saga-orchestrator-v1}
+    batch-size: ${SETTLIVO_MESSAGING_BATCH_SIZE:50}
+    fixed-delay: ${SETTLIVO_MESSAGING_FIXED_DELAY:1000}
+    publish-timeout: ${SETTLIVO_MESSAGING_PUBLISH_TIMEOUT:10s}
+    claim-lease: ${SETTLIVO_MESSAGING_CLAIM_LEASE:30s}
+    max-publish-attempts: ${SETTLIVO_MESSAGING_MAX_ATTEMPTS:10}
+  saga:
+    settlement-poll-delay: ${SETTLIVO_SETTLEMENT_POLL_DELAY:2s}
+    max-settlement-checks: ${SETTLIVO_MAX_SETTLEMENT_CHECKS:5}
+  provider:
+    failure-threshold: ${SETTLIVO_PROVIDER_FAILURE_THRESHOLD:3}
+    circuit-open-duration: ${SETTLIVO_PROVIDER_CIRCUIT_OPEN_DURATION:10s}
+    max-simulated-delay: ${SETTLIVO_PROVIDER_MAX_DELAY:5s}
+  security:
+    auth-mode: ${SETTLIVO_SECURITY_AUTH_MODE:PUBLIC_DEMO}
+    api-key: ${SETTLIVO_API_KEY:}
+    write-limit-per-minute: ${SETTLIVO_WRITE_LIMIT_PER_MINUTE:30}
