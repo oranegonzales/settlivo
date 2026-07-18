@@ -150,29 +150,6 @@ code {
   text-transform: uppercase;
 }
 
-.service-state {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  color: #bcc7c8;
-  font-size: 0.73rem;
-}
-
-.health-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #d5a549;
-}
-
-.health-dot.up {
-  background: #55b889;
-}
-
-.health-dot.down {
-  background: #dc746e;
-}
-
 .app-shell {
   padding: 38px 0 72px;
 }
@@ -927,8 +904,7 @@ footer {
     gap: 14px;
   }
 
-  .brand-copy small,
-  .service-state span:last-child {
+  .brand-copy small {
     display: none;
   }
 

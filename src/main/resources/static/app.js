@@ -1,5 +1,3 @@
-const healthDot = document.querySelector("#healthDot");
-const healthText = document.querySelector("#healthText");
 const form = document.querySelector("#sagaForm");
 const submitButton = document.querySelector("#submitButton");
 const replayButton = document.querySelector("#replayButton");
@@ -7,6 +5,7 @@ const refreshButton = document.querySelector("#refreshButton");
 const retryButton = document.querySelector("#retryButton");
 const currency = document.querySelector("#currency");
 const provider = document.querySelector("#provider");
+const destinationToken = document.querySelector("#destinationToken");
 const currencyPrefix = document.querySelector("#currencyPrefix");
 const emptyState = document.querySelector("#emptyState");
 const resultState = document.querySelector("#resultState");
@@ -28,6 +27,23 @@ const providerLabels = new Map([
   ["sandbox-wallet", "Orbit Wallet"],
   ["sandbox-card", "Atlas Card Network"]
 ]);
+const providerDestinations = new Map([
+  ["sandbox-bank", [
+    ["demo_bank_primary", "Bank account ending 7316"],
+    ["demo_bank_reserve", "Bank account ending 4821"],
+    ["demo_bank_business", "Bank account ending 9054"]
+  ]],
+  ["sandbox-wallet", [
+    ["demo_mobile_wallet", "Mobile wallet ending 2048"],
+    ["demo_mobile_secondary", "Mobile wallet ending 7712"],
+    ["demo_merchant_wallet", "Merchant wallet ending 3094"]
+  ]],
+  ["sandbox-card", [
+    ["demo_card_virtual", "Virtual card ending 4082"],
+    ["demo_card_debit", "Debit card ending 1187"],
+    ["demo_card_prepaid", "Prepaid card ending 6405"]
+  ]]
+]);
 let lastSubmission = null;
 let currentSagaId = null;
 let polling = false;
@@ -36,7 +52,10 @@ currency.addEventListener("change", () => {
   currencyPrefix.textContent = currency.value;
 });
 
-provider.addEventListener("change", loadChaosProfile);
+provider.addEventListener("change", async () => {
+  renderDestinationOptions();
+  await loadChaosProfile();
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -44,7 +63,7 @@ form.addEventListener("submit", async (event) => {
     accountId,
     amount: Number(document.querySelector("#amount").value).toFixed(2),
     currency: currency.value,
-    destinationToken: document.querySelector("#destinationToken").value,
+    destinationToken: destinationToken.value,
     provider: provider.value
   };
   lastSubmission = { payload, key: crypto.randomUUID() };
@@ -67,7 +86,7 @@ retryButton.addEventListener("click", async () => {
   if (lastSubmission) {
     await createSaga(lastSubmission);
   } else {
-    await checkHealth();
+    window.location.reload();
   }
 });
 
@@ -122,13 +141,9 @@ async function createSaga(submission) {
     currentSagaId = body.id;
     renderSaga(body, `${response.status} ${response.statusText}`);
     replayExplanation.hidden = !body.idempotencyReplayed;
-    markServiceUp();
     await pollSaga(body.id);
   } catch (error) {
     renderError(error);
-    if (error instanceof TypeError) {
-      markServiceDown("Service unavailable");
-    }
   } finally {
     setBusy(false);
   }
@@ -298,41 +313,22 @@ async function fetchJson(url, options = {}) {
   return body;
 }
 
-async function checkHealth() {
-  healthDot.className = "health-dot checking";
-  healthText.textContent = "Connecting";
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    try {
-      const response = await fetch("/actuator/health", { cache: "no-store" });
-      if (response.ok) {
-        markServiceUp();
-        return;
-      }
-    } catch (error) {
-      healthText.textContent = "Service is waking";
-    }
-    healthText.textContent = attempt === 0 ? "Waking service" : `Waking service ${attempt + 1}/4`;
-    await delay(1200 * (attempt + 1));
-  }
-  markServiceDown("Retry when ready");
-}
-
-function markServiceUp() {
-  healthDot.className = "health-dot up";
-  healthText.textContent = "Online";
-}
-
-function markServiceDown(message) {
-  healthDot.className = "health-dot down";
-  healthText.textContent = message;
-}
-
 function humanize(value) {
   return value.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 function selectedProviderLabel() {
   return provider.options[provider.selectedIndex].text;
+}
+
+function renderDestinationOptions() {
+  const options = (providerDestinations.get(provider.value) || []).map(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    return option;
+  });
+  destinationToken.replaceChildren(...options);
 }
 
 function delay(milliseconds) {
@@ -346,4 +342,5 @@ class ApiError extends Error {
   }
 }
 
-Promise.all([checkHealth(), loadChaosProfile(), loadDeadLetters()]);
+renderDestinationOptions();
+Promise.all([loadChaosProfile(), loadDeadLetters()]);
