@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Settlivo event-driven payout reliability sandbox">
-  <title>Settlivo | Payout Reliability Sandbox</title>
+  <meta name="description" content="Settlivo event-sourced payout saga orchestration sandbox">
+  <title>Settlivo | Payout Saga Lab</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
 </head>
@@ -23,31 +23,31 @@
   <main>
     <section class="hero">
       <div>
-        <p class="eyebrow">EVENT-DRIVEN PAYMENT ENGINEERING</p>
-        <h1>Correct payouts, even when systems retry.</h1>
+        <p class="eyebrow">PAYOUT SAGA ORCHESTRATION</p>
+        <h1>See every step. Survive every failure.</h1>
         <p class="hero-copy">
-          A public, synthetic-money sandbox demonstrating race-safe idempotency,
-          PostgreSQL transactions, a durable outbox, and Kafka-ready delivery.
+          An event-sourced sandbox that reserves funds, submits payouts, waits for settlement,
+          compensates failures, and replays dead letters through Kafka.
         </p>
       </div>
       <div class="hero-stat-grid" aria-label="Architecture guarantees">
-        <div class="stat"><strong>Atomic</strong><span>payout + event</span></div>
-        <div class="stat"><strong>At-least-once</strong><span>event delivery</span></div>
-        <div class="stat"><strong>Zero</strong><span>real money or PII</span></div>
+        <div class="stat"><strong>Event sourced</strong><span>immutable saga history</span></div>
+        <div class="stat"><strong>CQRS</strong><span>separate read model</span></div>
+        <div class="stat"><strong>Synthetic</strong><span>zero real money or PII</span></div>
       </div>
     </section>
 
-    <section class="workspace" aria-label="Payout demo">
+    <section class="workspace" aria-label="Payout saga demo">
       <article class="panel form-panel">
         <div class="panel-heading">
           <div>
-            <p class="step">01 / REQUEST</p>
-            <h2>Create a synthetic payout</h2>
+            <p class="step">01 / START</p>
+            <h2>Launch a payout saga</h2>
           </div>
-          <span class="demo-pill">Public demo</span>
+          <span class="demo-pill">Synthetic only</span>
         </div>
 
-        <form id="payoutForm">
+        <form id="sagaForm">
           <label>
             Amount
             <span class="money-field">
@@ -67,14 +67,23 @@
               </select>
             </label>
             <label>
-              Destination token
-              <select id="destinationToken" name="destinationToken">
-                <option value="demo_mobile_wallet">Mobile wallet</option>
-                <option value="demo_bank_primary">Bank account</option>
-                <option value="demo_card_virtual">Virtual card</option>
+              Provider
+              <select id="provider" name="provider">
+                <option value="sandbox-bank">Sandbox bank</option>
+                <option value="sandbox-wallet">Sandbox wallet</option>
+                <option value="sandbox-card">Sandbox card</option>
               </select>
             </label>
           </div>
+
+          <label>
+            Destination token
+            <select id="destinationToken" name="destinationToken">
+              <option value="demo_mobile_wallet">Mobile wallet token</option>
+              <option value="demo_bank_primary">Bank account token</option>
+              <option value="demo_card_virtual">Virtual card token</option>
+            </select>
+          </label>
 
           <div class="account-row">
             <span>Sandbox account</span>
@@ -82,25 +91,25 @@
           </div>
 
           <button id="submitButton" class="primary-button" type="submit">
-            Submit payout
+            Start saga
             <span aria-hidden="true">→</span>
           </button>
-          <p class="form-note">Requests are capped, rate-limited, and restricted to demo_ destination tokens.</p>
+          <p class="form-note">The API accepts only demo_ tokens and sandbox providers.</p>
         </form>
       </article>
 
       <article class="panel result-panel">
         <div class="panel-heading">
           <div>
-            <p class="step">02 / RESULT</p>
-            <h2>Transaction receipt</h2>
+            <p class="step">02 / OBSERVE</p>
+            <h2>Saga execution</h2>
           </div>
         </div>
 
         <div id="emptyState" class="empty-state">
           <div class="empty-icon" aria-hidden="true">↳</div>
-          <p>Your payout receipt will appear here.</p>
-          <span>Use the same idempotency key twice to prove that no duplicate is created.</span>
+          <p>Your event timeline will appear here.</p>
+          <span>Change the provider chaos profile to test compensation and recovery.</span>
         </div>
 
         <div id="resultState" class="result-state" hidden>
@@ -109,17 +118,20 @@
             <span id="httpStatus" class="http-status"></span>
           </div>
           <dl>
-            <div><dt>Payout ID</dt><dd><code id="resultId"></code></dd></div>
-            <div><dt>Amount</dt><dd id="resultAmount"></dd></div>
-            <div><dt>Created</dt><dd id="resultCreated"></dd></div>
-            <div><dt>Idempotency</dt><dd id="resultReplay"></dd></div>
-            <div><dt>Correlation ID</dt><dd><code id="resultCorrelation"></code></dd></div>
+            <div><dt>Saga ID</dt><dd><code id="resultId"></code></dd></div>
+            <div><dt>Provider</dt><dd id="resultProvider"></dd></div>
+            <div><dt>Provider reference</dt><dd><code id="resultReference"></code></dd></div>
+            <div><dt>Version</dt><dd id="resultVersion"></dd></div>
+            <div><dt>Settlement checks</dt><dd id="resultChecks"></dd></div>
+            <div><dt>Failure reason</dt><dd id="resultFailure"></dd></div>
           </dl>
-          <button id="replayButton" class="secondary-button" type="button">
-            Replay the identical request
-          </button>
+          <ol id="timeline" class="timeline" aria-label="Saga event timeline"></ol>
+          <div class="button-row">
+            <button id="refreshButton" class="secondary-button" type="button">Refresh state</button>
+            <button id="replayButton" class="secondary-button" type="button">Replay start request</button>
+          </div>
           <p id="replayExplanation" class="success-note" hidden>
-            Same payout ID returned. The database contains one payout and one outbox event.
+            The same saga ID was returned and no second stream was created.
           </p>
         </div>
 
@@ -131,20 +143,74 @@
       </article>
     </section>
 
+    <section class="control-grid" aria-label="Failure controls">
+      <article class="panel compact-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="step">03 / DISRUPT</p>
+            <h2>Provider chaos profile</h2>
+          </div>
+          <span id="circuitBadge" class="demo-pill">CLOSED</span>
+        </div>
+        <form id="chaosForm">
+          <label>
+            Failure mode
+            <select id="chaosMode">
+              <option value="NORMAL">Normal</option>
+              <option value="OUTAGE">Outage</option>
+              <option value="SLOW">Slow response</option>
+              <option value="DUPLICATE">Duplicate provider event</option>
+              <option value="FAIL_RESERVATION">Fail reservation</option>
+              <option value="FAIL_SUBMISSION">Fail submission</option>
+              <option value="FAIL_SETTLEMENT">Fail settlement</option>
+              <option value="FAIL_COMPENSATION">Fail compensation</option>
+            </select>
+          </label>
+          <div class="field-row">
+            <label>
+              Delay in milliseconds
+              <input id="chaosDelay" type="number" min="0" max="5000" value="0">
+            </label>
+            <label>
+              Pending checks
+              <input id="pendingChecks" type="number" min="0" max="10" value="1">
+            </label>
+          </div>
+          <div class="button-row">
+            <button class="primary-button" type="submit">Apply profile</button>
+            <button id="resetChaosButton" class="secondary-button" type="button">Reset</button>
+          </div>
+          <p id="chaosMessage" class="form-note" aria-live="polite"></p>
+        </form>
+      </article>
+
+      <article class="panel compact-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="step">04 / RECOVER</p>
+            <h2>Dead-letter queue</h2>
+          </div>
+          <button id="refreshDeadLetters" class="text-button" type="button">Refresh</button>
+        </div>
+        <div id="deadLetterEmpty" class="empty-copy">No dead letters are waiting.</div>
+        <ul id="deadLetterList" class="dead-letter-list"></ul>
+      </article>
+    </section>
+
     <section class="architecture" aria-labelledby="architectureTitle">
       <div class="section-heading">
-        <p class="eyebrow">UNDER THE HOOD</p>
-        <h2 id="architectureTitle">One commit establishes two durable facts.</h2>
+        <p class="eyebrow">THE SAGA</p>
+        <h2 id="architectureTitle">Forward progress with explicit compensation.</h2>
       </div>
-      <ol class="flow">
-        <li><span>1</span><strong>Validate</strong><small>Strict synthetic payload</small></li>
-        <li><span>2</span><strong>Lock key</strong><small>Concurrent retry safety</small></li>
-        <li><span>3</span><strong>Commit</strong><small>Payout + outbox event</small></li>
-        <li><span>4</span><strong>Publish</strong><small>Leased Kafka delivery</small></li>
+      <ol class="flow saga-flow">
+        <li><span>1</span><strong>Reserve</strong><small>Hold synthetic funds</small></li>
+        <li><span>2</span><strong>Submit</strong><small>Send provider command</small></li>
+        <li><span>3</span><strong>Await</strong><small>Poll settlement state</small></li>
+        <li><span>4</span><strong>Compensate</strong><small>Release on failure</small></li>
       </ol>
       <p class="architecture-note">
-        If Kafka is unavailable, the API transaction still succeeds. The event remains durable in PostgreSQL
-        and is retried with an expiring worker lease. Consumers must remain idempotent because delivery is at least once.
+        Every state change is appended to the event stream. The CQRS projection serves reads,
+        processed message IDs absorb duplicates, and unresolved compensation enters the replayable dead-letter queue.
       </p>
     </section>
   </main>

@@ -2,60 +2,111 @@
 
 ## Scope
 
-Settlivo models the reliable acceptance and event publication of synthetic payout
-requests. It does not model custody, payment-rail integration, identity verification, or
-real-money settlement. Those boundaries are intentional: the repository focuses on the
-failure modes a backend engineer must handle before integrating a rail.
+Settlivo models orchestration across synthetic payment providers. It owns workflow state,
+command scheduling, failure recovery, compensation, and operator replay. It does not own a
+real monetary ledger, custody, bank credentials, identity verification, or real settlement.
 
-## Write path
+## Source of truth
 
-1. The API validates amount, currency, destination token, and `Idempotency-Key`.
-2. The application normalizes the decimal amount and hashes the business request.
-3. PostgreSQL takes a transaction-scoped advisory lock derived from the key.
-4. If the key already exists with the same hash, the existing payout is returned.
-5. If the key exists with another hash, the transaction fails with HTTP 409.
-6. Otherwise, the payout, request fingerprint, and versioned outbox event are committed
-   atomically.
-7. The outbox worker leases pending rows with `FOR UPDATE SKIP LOCKED` and publishes them
-   to Kafka outside the database transaction.
-8. A successful send marks the event `PUBLISHED`; a failed send releases it for retry and
-   records a bounded diagnostic message.
+`payout_saga_events` is the source of truth. A saga is reconstructed by reading its events
+in sequence order and applying them to `PayoutSaga`. `saga_streams.current_version` provides
+optimistic concurrency. An append succeeds only when the stored version matches the version
+used to make the decision.
 
-## Guarantees and limits
+The API reads `payout_saga_views`, a separate CQRS projection. The projection can be deleted
+and rebuilt from the event stream without losing workflow history.
 
-| Concern | Guarantee | Deliberate limit |
+## Creation path
+
+1. The API validates synthetic destination and provider identifiers.
+2. The request is normalized and hashed.
+3. `saga_idempotency` attempts a unique insert for the supplied key.
+4. A repeated key with the same hash returns the existing saga.
+5. A repeated key with a different hash returns HTTP 409.
+6. A new stream appends `PAYOUT_REQUESTED` at sequence 1.
+7. The CQRS projection is updated in the same database transaction.
+8. A `RESERVE_FUNDS` command is stored in `message_outbox`.
+
+This path does not use advisory locks. The unique idempotency insert and expected stream
+version are the concurrency controls.
+
+## Orchestration path
+
+```mermaid
+stateDiagram-v2
+    [*] --> REQUESTED
+    REQUESTED --> FUNDS_RESERVED: reserve succeeds
+    REQUESTED --> FAILED: reserve fails
+    FUNDS_RESERVED --> SUBMITTED: submit succeeds
+    FUNDS_RESERVED --> SUBMISSION_FAILED: submit fails
+    SUBMITTED --> SETTLEMENT_PENDING: provider pending
+    SETTLEMENT_PENDING --> SETTLED: settlement succeeds
+    SUBMITTED --> SETTLEMENT_FAILED: settlement fails
+    SETTLEMENT_PENDING --> SETTLEMENT_FAILED: checks exhausted
+    SUBMISSION_FAILED --> COMPENSATING
+    SETTLEMENT_FAILED --> COMPENSATING
+    COMPENSATING --> COMPENSATED: release succeeds
+    COMPENSATING --> MANUAL_REVIEW: release fails
+    MANUAL_REVIEW --> COMPENSATED: replay succeeds
+```
+
+Every command includes a unique message ID, saga ID, provider, attempt number, and the data
+required by the provider. Provider events include the command ID as causation data.
+
+## Kafka topology
+
+| Topic | Producer | Consumer |
 |---|---|---|
-| Client retry | Same key + same payload returns one payout | Keys are scoped to this service |
-| Key misuse | Same key + different payload returns 409 | Records do not currently expire |
-| Database/event atomicity | Payout and event commit together | Kafka is not part of the DB transaction |
-| Worker concurrency | Expiring leases and row skipping prevent normal double claims | A crash after send can still redeliver |
-| Delivery | At least once | Consumers must deduplicate by `eventId` |
-| Ordering | Kafka key is the payout ID | No ordering is promised across payouts |
-| Public access | Synthetic-only payload and bounded writes | Gateway identity/rate limits are required for real use |
+| `settlivo.saga.commands.v1` | Transactional outbox | Provider simulator |
+| `settlivo.provider.events.v1` | Provider simulator | Saga orchestrator |
+| `settlivo.saga.lifecycle.v1` | Transactional outbox | Observability consumers |
 
-## Why PostgreSQL advisory locks
+The provider-event consumer inserts `messageId` into `processed_messages` in the same
+transaction that appends the saga event. A duplicate insert affects zero rows, so duplicate
+provider delivery cannot repeat a transition.
 
-The lock serializes only requests that share an idempotency key. It is held by the same
-database transaction and releases automatically on commit or rollback, so a crashed
-application cannot strand it. A 64-bit hash collision would only serialize unrelated keys;
-the authoritative full key and SHA-256 request hash remain in the table, so a collision
-cannot return the wrong payout.
+## Settlement polling
 
-## Why a modular monolith
+A successful submission schedules `CHECK_SETTLEMENT` after the configured delay. A pending
+provider response schedules the next numbered attempt. If the maximum count is reached,
+the saga appends `SETTLEMENT_FAILED` and begins compensation.
 
-The API, payout transaction, and publisher are separate packages and transaction
-boundaries inside one deployable unit. This keeps local operation, schema evolution, and
-incident diagnosis simple. The versioned Kafka contract is the extraction seam: the
-publisher or a downstream processor can become a separate service if traffic or ownership
-requires it.
+## Compensation
 
-## Failure scenarios
+Submission and settlement failures happen after funds were reserved. Settlivo appends
+`COMPENSATION_REQUESTED` and sends `RELEASE_FUNDS`. A successful release ends as
+`COMPENSATED`. A failed release ends as `MANUAL_REVIEW` and stores a new release command in
+`dead_letters`.
+
+An operator fixes or resets the provider before replaying the letter. Successful replay
+moves the saga from `MANUAL_REVIEW` to `COMPENSATED`.
+
+## Circuit breakers
+
+Each provider has an independent in-process circuit breaker. Technical failures increment
+the consecutive-failure count. At the threshold, the circuit opens for the configured
+duration. Calls fail fast while open. The first call after the duration is the half-open
+probe. Success closes the circuit and failure opens it again.
+
+Business outcomes such as rejected settlement do not open the circuit because the provider
+was reachable and returned a valid result.
+
+## Failure matrix
 
 | Failure | Outcome |
 |---|---|
-| API process dies before commit | Neither payout nor event exists; client safely retries |
-| API process dies after commit before response | Client retry returns the committed payout |
-| Kafka is unavailable | Payout remains accepted and event remains pending |
-| Worker dies while holding a claim | Another worker reclaims it after `locked_until` |
-| Worker dies after Kafka send, before DB acknowledgement | Event may be delivered again |
-| Invalid or real-looking destination data | Request is rejected before persistence |
+| API stops before commit | No stream or command exists; the client retries safely |
+| API stops after commit before response | Idempotent replay returns the existing saga |
+| Kafka is unavailable | Commands remain in the outbox for bounded retry |
+| Outbox attempts are exhausted | Original message enters `dead_letters` |
+| Provider command is delivered twice | Deterministic provider event ID is processed once |
+| Provider reports pending | A delayed settlement check is queued |
+| Submission or settlement fails | Reserved funds are released through compensation |
+| Compensation fails | Saga enters `MANUAL_REVIEW` with replayable work |
+| Concurrent consumers advance one saga | Expected-version append allows one writer |
+
+## Consistency model
+
+The event append, query projection update, processed-message record, and follow-up outbox
+message share one PostgreSQL transaction. Kafka delivery remains at least once. The inbox
+and deterministic provider event IDs make repeated delivery safe for this service.

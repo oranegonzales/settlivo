@@ -1,0 +1,14 @@
+package dev.oranegonzales.settlivo.messaging;
+
+public enum ProviderEventType {
+    FUNDS_RESERVED,
+    FUNDS_RESERVATION_FAILED,
+    PAYOUT_SUBMITTED,
+    PAYOUT_SUBMISSION_FAILED,
+    SETTLEMENT_PENDING,
+    PAYOUT_SETTLED,
+    SETTLEMENT_FAILED,
+    FUNDS_RELEASED,
+    FUNDS_RELEASE_FAILED,
+    PROVIDER_UNAVAILABLE
+}

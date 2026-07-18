@@ -1,6 +1,6 @@
 settlivo:
   messaging:
-    publisher-enabled: false
+    enabled: false
   security:
     auth-mode: PUBLIC_DEMO
     write-limit-per-minute: 1000

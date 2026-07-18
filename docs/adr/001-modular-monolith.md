@@ -1,25 +1,25 @@
-# ADR 001: Begin as a modular monolith
+# ADR 001: Begin as a modular saga monolith
 
 - Status: accepted
 - Date: 2026-07-18
 
 ## Context
 
-The payout acceptance transaction and outbox publication have different runtime behavior,
-but this portfolio system has one owner and modest traffic. Multiple deployables would add
-network, deployment, and local-development failure modes before they solve a demonstrated
-scaling or ownership problem.
+The saga API, event store, provider simulator, Kafka listeners, query projection, and
+recovery endpoints have different responsibilities. Splitting them into separate
+deployables would add network and deployment failure modes before this portfolio system
+has separate teams or scaling evidence.
 
 ## Decision
 
-Use one Spring Boot deployable with package boundaries for API, domain, idempotency,
-persistence, outbox, security, and support. Keep the event envelope versioned and keep
-Kafka behind the outbox publisher so a later extraction does not change the payout write
-contract.
+Use one Spring Boot deployable with strict package boundaries. Kafka contracts remain
+versioned, and provider interaction stays behind commands and events so the simulator or
+orchestrator can be extracted later.
 
 ## Consequences
 
-- One repository, release, database migration sequence, and operational dashboard
-- Simple local reproduction and transaction ownership
-- Independent worker scaling is not available until the publisher is extracted
-- Package and event-contract discipline is required to avoid accidental coupling
+- One repository, release, and Flyway migration sequence
+- Local reproduction with one Docker Compose command
+- Database transactions can cover stream append, projection, inbox, and outbox
+- Independent scaling requires a future extraction
+- Package and message-contract discipline remains mandatory

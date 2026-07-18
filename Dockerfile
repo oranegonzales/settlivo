@@ -1,11 +1,10 @@
-# syntax=docker/dockerfile:1.7
 FROM eclipse-temurin:21-jdk-alpine AS build
 WORKDIR /workspace
 COPY gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY gradle ./gradle
 RUN chmod +x gradlew
 COPY src ./src
-RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon clean bootJar
+RUN ./gradlew --no-daemon clean bootJar
 
 FROM eclipse-temurin:21-jre-alpine
 RUN addgroup -S settlivo && adduser -S -G settlivo settlivo

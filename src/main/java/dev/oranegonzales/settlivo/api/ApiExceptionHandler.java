@@ -1,6 +1,10 @@
 package dev.oranegonzales.settlivo.api;
 
-import dev.oranegonzales.settlivo.domain.PayoutNotFoundException;
+import dev.oranegonzales.settlivo.deadletter.DeadLetterAlreadyReplayedException;
+import dev.oranegonzales.settlivo.deadletter.DeadLetterNotFoundException;
+import dev.oranegonzales.settlivo.domain.ConcurrentSagaUpdateException;
+import dev.oranegonzales.settlivo.domain.InvalidSagaTransitionException;
+import dev.oranegonzales.settlivo.domain.SagaNotFoundException;
 import dev.oranegonzales.settlivo.idempotency.IdempotencyConflictException;
 import dev.oranegonzales.settlivo.support.CorrelationIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,11 +26,27 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    @ExceptionHandler(PayoutNotFoundException.class)
+    @ExceptionHandler(SagaNotFoundException.class)
     ResponseEntity<ProblemDetail> handleNotFound(
-            PayoutNotFoundException exception,
+            SagaNotFoundException exception,
             HttpServletRequest request) {
-        return problem(HttpStatus.NOT_FOUND, "Payout not found", exception.getMessage(), request, Map.of());
+        return problem(HttpStatus.NOT_FOUND, "Saga not found", exception.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(DeadLetterNotFoundException.class)
+    ResponseEntity<ProblemDetail> handleDeadLetterNotFound(
+            DeadLetterNotFoundException exception,
+            HttpServletRequest request) {
+        return problem(HttpStatus.NOT_FOUND, "Dead letter not found", exception.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler({
+        InvalidSagaTransitionException.class,
+        ConcurrentSagaUpdateException.class,
+        DeadLetterAlreadyReplayedException.class
+    })
+    ResponseEntity<ProblemDetail> handleStateConflict(Exception exception, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "State conflict", exception.getMessage(), request, Map.of());
     }
 
     @ExceptionHandler(IdempotencyConflictException.class)

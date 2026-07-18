@@ -11,10 +11,15 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties("settlivo.messaging")
 public record MessagingProperties(
-        boolean publisherEnabled,
-        @NotBlank String topic,
+        boolean enabled,
+        @NotBlank String commandTopic,
+        @NotBlank String providerEventTopic,
+        @NotBlank String lifecycleTopic,
+        @NotBlank String providerGroup,
+        @NotBlank String orchestratorGroup,
         @Min(1) @Max(500) int batchSize,
         @NotNull Duration fixedDelay,
         @NotNull Duration publishTimeout,
-        @NotNull Duration claimLease) {
+        @NotNull Duration claimLease,
+        @Min(1) @Max(100) int maxPublishAttempts) {
 }

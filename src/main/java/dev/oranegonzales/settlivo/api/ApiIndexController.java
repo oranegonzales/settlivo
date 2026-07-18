@@ -14,12 +14,18 @@ public class ApiIndexController {
     public Map<String, Object> index() {
         return Map.of(
                 "name", "Settlivo",
-                "purpose", "Event-driven payout reliability sandbox",
+                "purpose", "Event-sourced payout saga orchestration sandbox",
                 "realMoney", false,
                 "version", "v1",
                 "endpoints", List.of(
-                        "POST /api/v1/payouts",
-                        "GET /api/v1/payouts/{payoutId}",
+                        "POST /api/v1/sagas",
+                        "GET /api/v1/sagas",
+                        "GET /api/v1/sagas/{sagaId}",
+                        "GET /api/v1/sagas/{sagaId}/events",
+                        "GET /api/v1/chaos/providers",
+                        "PUT /api/v1/chaos/providers/{provider}",
+                        "GET /api/v1/dead-letters",
+                        "POST /api/v1/dead-letters/{id}/replay",
                         "GET /actuator/health"));
     }
 }

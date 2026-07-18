@@ -1,21 +1,19 @@
 # Deployment
 
-## Public portfolio deployment
+## Required services
 
-The lowest-cost useful deployment separates three concerns:
+A complete Settlivo deployment requires:
 
-- Render runs the Dockerized Spring Boot web service.
-- Neon provides PostgreSQL and applies Flyway migrations at app startup.
-- Kafka publishing is disabled online when no durable free broker is available. Events
-  still commit to the outbox and the full publisher runs in local Docker.
+- One Docker-capable web service
+- PostgreSQL 15 or newer
+- A Kafka-compatible broker reachable from the web service
 
-This is an honest degradation: the dashboard demonstrates payout and retry correctness,
-while the repository and local environment demonstrate broker delivery.
+Disabling messaging leaves newly created sagas in `REQUESTED`, so a public demonstration
+should configure Kafka instead of presenting a partially working workflow.
 
-## Neon
+## PostgreSQL
 
-Create a database or project dedicated to Settlivo. Copy the host, database, role, and
-password from Neon's connection details. Spring needs separate values:
+Create a database dedicated to Settlivo and configure:
 
 ```text
 DATABASE_URL=jdbc:postgresql://<host>/<database>?sslmode=require
@@ -23,20 +21,46 @@ DATABASE_USERNAME=<role>
 DATABASE_PASSWORD=<password>
 ```
 
-The value must begin with `jdbc:postgresql://`, not `postgresql://` and not `jbdc:`.
+The URL must begin with `jdbc:postgresql://`.
 
-For Flyway startup migrations, prefer Neon's direct connection hostname when the selected
-plan exposes it. A pooled hostname can be used for application traffic, but transaction
-poolers can restrict session-level behavior. Settlivo's idempotency lock is transaction
-scoped, so it remains compatible with transaction pooling; test migrations before making
-the pooled endpoint the only connection.
+Flyway applies the schema during startup. Use a direct database hostname for migrations
+when the provider offers both direct and transaction-pooled endpoints.
 
-## Render
+## Kafka
 
-After merging the implementation PR, choose **New > Blueprint** in Render and select
-`oranegonzales/settlivo`. The checked-in `render.yaml` creates the correctly configured
-free Docker web service and prompts for the three database values. The equivalent manual
-settings are:
+Configure at minimum:
+
+```text
+KAFKA_BOOTSTRAP_SERVERS=<broker-list>
+SETTLIVO_MESSAGING_ENABLED=true
+```
+
+For SASL over TLS, Spring Boot accepts environment variables such as:
+
+```text
+SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL=SASL_SSL
+SPRING_KAFKA_PROPERTIES_SASL_MECHANISM=PLAIN
+SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG=<provider-jaas-value>
+```
+
+Keep broker credentials in the hosting platform's secret manager. Never commit them.
+
+The application creates its three topics through Kafka Admin when the broker identity has
+topic-creation permission. Otherwise, create them manually with at least three partitions:
+
+```text
+settlivo.saga.commands.v1
+settlivo.provider.events.v1
+settlivo.saga.lifecycle.v1
+```
+
+## Render blueprint
+
+After the implementation is merged, choose **New > Blueprint** in Render and select
+`oranegonzales/settlivo`. The checked-in `render.yaml` configures the Docker service and
+prompts for database and Kafka values.
+
+Manual settings:
 
 | Setting | Value |
 |---|---|
@@ -46,34 +70,28 @@ settings are:
 | Health check | `/actuator/health/readiness` |
 | Auto-deploy | After CI checks pass |
 
-Add the three database variables above, then add:
+Add:
 
 ```text
-SETTLIVO_MESSAGING_PUBLISHER_ENABLED=false
-SETTLIVO_SECURITY_AUTH_MODE=PUBLIC_DEMO
 DATABASE_POOL_MAX_SIZE=5
+SETTLIVO_MESSAGING_ENABLED=true
+SETTLIVO_SECURITY_AUTH_MODE=PUBLIC_DEMO
 ```
 
-The smaller pool is intentional for a free serverless database. Render supplies `PORT`, so
-do not create that variable manually.
+Render supplies `PORT` automatically.
 
-## Adding Kafka later
+## Post-deployment verification
 
-Provision a Kafka-compatible broker, create `settlivo.payout.lifecycle.v1`, and configure:
+1. Open `/actuator/health/readiness` and confirm `UP`.
+2. Open `/api/v1/chaos/providers` and confirm the three sandbox providers.
+3. Create a synthetic saga.
+4. Poll `/api/v1/sagas/{id}` until it reaches `SETTLED`.
+5. Confirm lifecycle events exist on `settlivo.saga.lifecycle.v1`.
+6. Repeat the start request using the same idempotency key.
+7. Confirm the existing saga ID is returned.
+8. Run a failed-settlement scenario and confirm it reaches `COMPENSATED`.
 
-```text
-KAFKA_BOOTSTRAP_SERVERS=<broker-list>
-SETTLIVO_MESSAGING_PUBLISHER_ENABLED=true
-```
+## Production warning
 
-Managed brokers normally also require SASL and TLS properties. Add those as environment
-variables mapped under `spring.kafka.properties` before enabling the worker. Do not paste
-broker credentials into source, Compose, screenshots, logs, or pull requests.
-
-## Post-deploy checks
-
-1. Open `/actuator/health/readiness` and confirm `{"status":"UP"}`.
-2. Open `/` and create a synthetic payout.
-3. Replay the same request and confirm the same ID and `idempotencyReplayed: true`.
-4. Check Render logs for migration errors without printing environment values.
-5. Confirm Neon shows one payout, one idempotency record, and one outbox event.
+The checked-in deployment remains a synthetic portfolio environment. Do not connect it to
+real payment credentials, bank accounts, wallets, cards, or customer data.

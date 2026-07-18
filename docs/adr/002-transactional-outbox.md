@@ -1,27 +1,26 @@
-# ADR 002: Publish payout events through a transactional outbox
+# ADR 002: Dispatch saga messages through a transactional outbox
 
 - Status: accepted
 - Date: 2026-07-18
 
 ## Context
 
-Writing PostgreSQL and publishing Kafka in one request creates a dual-write problem. A
-database commit can succeed while the broker send fails, or the broker send can succeed
-while the database rolls back. Neither outcome is acceptable as a silent inconsistency.
+Appending a saga event and publishing a Kafka command directly creates a dual-write gap.
+Either write can succeed while the other fails.
 
 ## Decision
 
-Persist a versioned event envelope in `outbox_events` in the same transaction as the
-payout. A scheduled worker claims rows with `FOR UPDATE SKIP LOCKED`, an owner ID, and an
-expiring lease. It publishes by payout ID as the Kafka key and then records completion.
+Insert commands and lifecycle messages into `message_outbox` in the same transaction that
+advances the saga. A scheduled worker claims ready rows with an owner and expiring lease,
+publishes them, and records completion. Delayed settlement checks use `available_at`.
 
-After ten failed claims, the row moves to `FAILED` for operator investigation. An expired
-`IN_FLIGHT` row is eligible for another claim.
+After the configured number of failures, the original topic, key, and payload enter
+`dead_letters` for operator-approved replay.
 
 ## Consequences
 
-- Database state and the intention to publish are atomic
-- Broker outages do not make payout acceptance unavailable
-- Delivery is at least once, not exactly once
-- Consumers must record `eventId` before applying side effects
-- Operators must monitor pending age, failure count, and failed rows
+- Event state and the intention to publish commit atomically
+- Kafka outages do not erase commands
+- Delivery remains at least once
+- Consumers must deduplicate messages before applying effects
+- Operators must monitor oldest-ready age and open dead letters
