@@ -95,13 +95,9 @@ code {
 .brand-mark {
   width: 34px;
   height: 34px;
-  display: grid;
-  place-items: center;
-  color: #fff;
+  display: block;
   border: 1px solid #69777b;
-  border-radius: 3px;
-  font: 750 0.8rem/1 "SFMono-Regular", Consolas, monospace;
-  letter-spacing: -0.08em;
+  border-radius: 6px;
 }
 
 .brand-copy {

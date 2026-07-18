@@ -319,7 +319,7 @@ async function checkHealth() {
 
 function markServiceUp() {
   healthDot.className = "health-dot up";
-  healthText.textContent = "Saga engine operational";
+  healthText.textContent = "Online";
 }
 
 function markServiceDown(message) {
