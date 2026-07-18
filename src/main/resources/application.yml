@@ -1,0 +1,75 @@
+spring:
+  application:
+    name: settlivo
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/settlivo}
+    username: ${DATABASE_USERNAME:settlivo}
+    password: ${DATABASE_PASSWORD:local_only_change_me}
+    hikari:
+      maximum-pool-size: ${DATABASE_POOL_MAX_SIZE:10}
+      minimum-idle: ${DATABASE_POOL_MIN_IDLE:1}
+      connection-timeout: 30000
+      validation-timeout: 5000
+  flyway:
+    enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 30000
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: framework
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+info:
+  app:
+    name: Settlivo
+    description: Event-driven payout reliability sandbox
+    version: "0.1.0"
+
+settlivo:
+  messaging:
+    publisher-enabled: ${SETTLIVO_MESSAGING_PUBLISHER_ENABLED:true}
+    topic: ${SETTLIVO_MESSAGING_TOPIC:settlivo.payout.lifecycle.v1}
+    batch-size: ${SETTLIVO_MESSAGING_BATCH_SIZE:50}
+    fixed-delay: ${SETTLIVO_MESSAGING_FIXED_DELAY:1000}
+    publish-timeout: ${SETTLIVO_MESSAGING_PUBLISH_TIMEOUT:10s}
+    claim-lease: ${SETTLIVO_MESSAGING_CLAIM_LEASE:30s}
+  security:
+    auth-mode: ${SETTLIVO_SECURITY_AUTH_MODE:PUBLIC_DEMO}
+    api-key: ${SETTLIVO_API_KEY:}
+    write-limit-per-minute: ${SETTLIVO_WRITE_LIMIT_PER_MINUTE:30}

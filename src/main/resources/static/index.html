@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Settlivo event-driven payout reliability sandbox">
+  <title>Settlivo | Payout Reliability Sandbox</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Settlivo home">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <span>Settlivo</span>
+    </a>
+    <div class="service-state" aria-live="polite">
+      <span id="healthDot" class="health-dot checking"></span>
+      <span id="healthText">Connecting</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <p class="eyebrow">EVENT-DRIVEN PAYMENT ENGINEERING</p>
+        <h1>Correct payouts, even when systems retry.</h1>
+        <p class="hero-copy">
+          A public, synthetic-money sandbox demonstrating race-safe idempotency,
+          PostgreSQL transactions, a durable outbox, and Kafka-ready delivery.
+        </p>
+      </div>
+      <div class="hero-stat-grid" aria-label="Architecture guarantees">
+        <div class="stat"><strong>Atomic</strong><span>payout + event</span></div>
+        <div class="stat"><strong>At-least-once</strong><span>event delivery</span></div>
+        <div class="stat"><strong>Zero</strong><span>real money or PII</span></div>
+      </div>
+    </section>
+
+    <section class="workspace" aria-label="Payout demo">
+      <article class="panel form-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="step">01 / REQUEST</p>
+            <h2>Create a synthetic payout</h2>
+          </div>
+          <span class="demo-pill">Public demo</span>
+        </div>
+
+        <form id="payoutForm">
+          <label>
+            Amount
+            <span class="money-field">
+              <span id="currencyPrefix">JMD</span>
+              <input id="amount" name="amount" type="number" min="0.01" max="1000000" step="0.01" value="125.50" required>
+            </span>
+          </label>
+
+          <div class="field-row">
+            <label>
+              Currency
+              <select id="currency" name="currency">
+                <option value="JMD">JMD</option>
+                <option value="USD">USD</option>
+                <option value="MXN">MXN</option>
+                <option value="BRL">BRL</option>
+              </select>
+            </label>
+            <label>
+              Destination token
+              <select id="destinationToken" name="destinationToken">
+                <option value="demo_mobile_wallet">Mobile wallet</option>
+                <option value="demo_bank_primary">Bank account</option>
+                <option value="demo_card_virtual">Virtual card</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="account-row">
+            <span>Sandbox account</span>
+            <code id="accountId"></code>
+          </div>
+
+          <button id="submitButton" class="primary-button" type="submit">
+            Submit payout
+            <span aria-hidden="true">→</span>
+          </button>
+          <p class="form-note">Requests are capped, rate-limited, and restricted to demo_ destination tokens.</p>
+        </form>
+      </article>
+
+      <article class="panel result-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="step">02 / RESULT</p>
+            <h2>Transaction receipt</h2>
+          </div>
+        </div>
+
+        <div id="emptyState" class="empty-state">
+          <div class="empty-icon" aria-hidden="true">↳</div>
+          <p>Your payout receipt will appear here.</p>
+          <span>Use the same idempotency key twice to prove that no duplicate is created.</span>
+        </div>
+
+        <div id="resultState" class="result-state" hidden>
+          <div class="receipt-status">
+            <span id="statusBadge" class="status-badge">REQUESTED</span>
+            <span id="httpStatus" class="http-status"></span>
+          </div>
+          <dl>
+            <div><dt>Payout ID</dt><dd><code id="resultId"></code></dd></div>
+            <div><dt>Amount</dt><dd id="resultAmount"></dd></div>
+            <div><dt>Created</dt><dd id="resultCreated"></dd></div>
+            <div><dt>Idempotency</dt><dd id="resultReplay"></dd></div>
+            <div><dt>Correlation ID</dt><dd><code id="resultCorrelation"></code></dd></div>
+          </dl>
+          <button id="replayButton" class="secondary-button" type="button">
+            Replay the identical request
+          </button>
+          <p id="replayExplanation" class="success-note" hidden>
+            Same payout ID returned. The database contains one payout and one outbox event.
+          </p>
+        </div>
+
+        <div id="errorState" class="error-state" role="alert" hidden>
+          <strong id="errorTitle">Request failed</strong>
+          <p id="errorDetail"></p>
+          <button id="retryButton" class="secondary-button" type="button">Retry</button>
+        </div>
+      </article>
+    </section>
+
+    <section class="architecture" aria-labelledby="architectureTitle">
+      <div class="section-heading">
+        <p class="eyebrow">UNDER THE HOOD</p>
+        <h2 id="architectureTitle">One commit establishes two durable facts.</h2>
+      </div>
+      <ol class="flow">
+        <li><span>1</span><strong>Validate</strong><small>Strict synthetic payload</small></li>
+        <li><span>2</span><strong>Lock key</strong><small>Concurrent retry safety</small></li>
+        <li><span>3</span><strong>Commit</strong><small>Payout + outbox event</small></li>
+        <li><span>4</span><strong>Publish</strong><small>Leased Kafka delivery</small></li>
+      </ol>
+      <p class="architecture-note">
+        If Kafka is unavailable, the API transaction still succeeds. The event remains durable in PostgreSQL
+        and is retried with an expiring worker lease. Consumers must remain idempotent because delivery is at least once.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <span>Settlivo is a portfolio sandbox. It never moves real money.</span>
+    <a href="/api">API index</a>
+    <a href="/actuator/health">Health</a>
+    <a href="https://github.com/oranegonzales/settlivo" rel="noreferrer">Source</a>
+  </footer>
+</body>
+</html>

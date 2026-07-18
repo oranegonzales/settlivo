@@ -1,0 +1,10 @@
+settlivo:
+  messaging:
+    publisher-enabled: false
+  security:
+    auth-mode: PUBLIC_DEMO
+    write-limit-per-minute: 1000
+
+spring:
+  jpa:
+    show-sql: false
