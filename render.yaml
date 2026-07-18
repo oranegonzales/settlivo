@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: settlivo
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: checksPass
+    healthCheckPath: /actuator/health/readiness
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_USERNAME
+        sync: false
+      - key: DATABASE_PASSWORD
+        sync: false
+      - key: DATABASE_POOL_MAX_SIZE
+        value: "5"
+      - key: SETTLIVO_MESSAGING_PUBLISHER_ENABLED
+        value: "false"
+      - key: SETTLIVO_SECURITY_AUTH_MODE
+        value: PUBLIC_DEMO

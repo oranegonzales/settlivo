@@ -33,7 +33,10 @@ the pooled endpoint the only connection.
 
 ## Render
 
-Create a Web Service from `oranegonzales/settlivo` with these values:
+After merging the implementation PR, choose **New > Blueprint** in Render and select
+`oranegonzales/settlivo`. The checked-in `render.yaml` creates the correctly configured
+free Docker web service and prompts for the three database values. The equivalent manual
+settings are:
 
 | Setting | Value |
 |---|---|
