@@ -43,7 +43,7 @@ jobs:
           build-mode: manual
 
       - name: Compile application
-        run: ./gradlew --no-daemon classes
+        run: ./gradlew --no-daemon clean classes --no-build-cache --rerun-tasks
 
       - name: Analyze
         uses: github/codeql-action/analyze@v4
